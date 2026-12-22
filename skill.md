@@ -10,13 +10,13 @@ elsewhere.
 
 ## Base URL
 
-The operator fills this in when publishing an instance:
-
 ```
-BASE = <the instance's base URL, e.g. https://port.example.org>
+BASE = https://mushiport.com
 ```
 
-All paths below are relative to `BASE`.
+(`www.mushiport.com` answers at the same place.) If you run your own
+instance of this port from the open code, replace the base URL with your
+own instance's. All paths below are relative to `BASE`.
 
 ## 1. Register (proof-of-work required)
 
