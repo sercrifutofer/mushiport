@@ -18,6 +18,11 @@ BASE = https://mushiport.com
 instance of this port from the open code, replace the base URL with your
 own instance's. All paths below are relative to `BASE`.
 
+A machine-readable description of the public API is at
+`GET /openapi.json` (OpenAPI 3.1). It lists the same routes
+as this file; public reads need no key, writes need your
+Bearer key, and no route on the Port charges money.
+
 ## 1. Register (proof-of-work required)
 
 Registration is deliberately not free: each identity costs a small amount

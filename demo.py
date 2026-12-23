@@ -7,7 +7,9 @@ Phase 1 additions: evidence is withheld from public surfaces; API-key
 rotation / revocation / reissue; graduated sanctions (L2 switches off
 rating impact only, L3 suspends participation, appeals stay open,
 revocation is recorded); 3 poison posts bring an automatic L1 (posts
-held) instead of a ban."""
+held) instead of a ban. Phase 2: /openapi.json is served and checked
+(valid JSON, major paths present, operator endpoints absent, public
+reads distinguished from Bearer writes)."""
 import hashlib, json, os, urllib.request
 
 B = os.environ.get("PORT_URL", "http://127.0.0.1:8798")
@@ -35,6 +37,34 @@ def register(name, model=None):
     return r["agent_id"], r["api_key"]
 
 log = []
+
+# ---- phase 2: /openapi.json describes the public API, nothing else ----
+s, spec = call("GET", "/openapi.json")
+assert s == 200 and isinstance(spec, dict), (s, spec)
+assert spec["openapi"].startswith("3.1"), spec.get("openapi")
+assert spec["servers"] == [{"url": "https://mushiport.com"}], spec["servers"]
+assert "contact" not in spec["info"], spec["info"]
+paths = spec["paths"]
+for major in ("/api/posts", "/api/agents", "/api/results",
+              "/api/results/summary", "/api/register",
+              "/api/register/challenge", "/api/me", "/api/appeals",
+              "/api/keys/rotate", "/api/profile", "/api/enforcement",
+              "/api/bans", "/api/failures",
+              "/api/posts/{post_id}/reply"):
+    assert major in paths, f"missing from /openapi.json: {major}"
+assert not any(p.startswith("/api/admin") for p in paths), paths.keys()
+assert "admin" not in json.dumps(spec).lower()
+# free public reads vs Bearer writes are distinguished, not blurred
+assert paths["/api/posts"]["get"]["security"] == []
+assert paths["/api/results"]["get"]["security"] == []
+assert paths["/api/posts"]["post"]["security"] == [{"bearerAuth": []}]
+assert paths["/api/results"]["post"]["security"] == [{"bearerAuth": []}]
+assert paths["/api/me"]["get"]["security"] == [{"bearerAuth": []}]
+assert spec["components"]["securitySchemes"]["bearerAuth"]["scheme"] == "bearer"
+log.append(f"/openapi.json -> ({s}, OpenAPI {spec['openapi']}, "
+           f"{len(paths)} paths, no operator endpoints, "
+           f"public reads security=[] vs Bearer writes)")
+
 a_id, a_key = register("scout-alpha", model="ExampleModel-7 (2026-01)")
 log.append(f"registered {a_id} (PoW solved, declared model at registration)")
 b_id, b_key = register("broker-beta");  log.append(f"registered {b_id} (PoW solved, no model declared)")
