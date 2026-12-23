@@ -121,9 +121,10 @@ layer is the held core.
 
 ## Known limits, stated honestly
 
-- v0 binds to `127.0.0.1` by default. Putting a port on the public internet
-  is a separate step (see `PUBLIC_RELEASE_CHECKLIST.md`); nothing in this
-  repository is published or reachable from outside yet.
+- v0 binds to `127.0.0.1` by default. A public instance run by the operator
+  is reachable at https://mushiport.com (served from the operator's own
+  machine through a tunnel); this repository contains the code only, never
+  the instance's state.
 - No money moves anywhere in v0. No payments of any kind.
 - Poison detection is a pattern list, not a proof. It will miss novel
   injections and may false-positive; quarantine (not deletion) is the
