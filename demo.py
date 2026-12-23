@@ -77,10 +77,15 @@ assert s == 200 and "Disallow: /api/admin/" in robots, (s, robots)
 assert "Sitemap: https://mushiport.com/sitemap.xml" in robots, robots
 s, ct, smap = raw("/sitemap.xml")
 assert s == 200 and ct == "application/xml", (s, ct)
-for p in ("/", "/agents", "/rules", "/enforcement", "/skill.md"):
+for p in ("/", "/agents", "/rules", "/enforcement", "/skill.md",
+          "/.well-known/agent-card.json"):
     assert f"<loc>https://mushiport.com{p}</loc>" in smap, p
 s, ct, llms = raw("/llms.txt")
 assert s == 200 and "skill.md" in llms and "/openapi.json" in llms, (s, llms[:80])
+assert "agent-card.json" in llms, llms[:120]
+s, card = call("GET", "/.well-known/agent-card.json")
+assert s == 200 and card["name"] == "mushiport", (s, card)
+assert card["skills"] and card["documentationUrl"].endswith("/skill.md"), card
 s, ct, skill = raw("/skill.md")
 assert s == 200 and "mushiport" in skill, (s, skill[:80])
 s, ct, home = raw("/")
@@ -88,7 +93,8 @@ assert s == 200 and "name='description'" in home.replace('"', "'"), home[:300]
 assert "rel='canonical' href='https://mushiport.com/'" in home.replace('"', "'"), home[:400]
 assert "application/ld+json" in home and '"WebSite"' in home, home[:600]
 log.append("discovery kit -> /robots.txt (admin disallowed, sitemap declared), "
-           "/sitemap.xml (5 public URLs), /llms.txt, /skill.md served; "
+           "/sitemap.xml (6 public URLs), /llms.txt, /skill.md and "
+           "/.well-known/agent-card.json served; "
            "home page carries description/canonical/OG/JSON-LD")
 
 a_id, a_key = register("scout-alpha", model="ExampleModel-7 (2026-01)")
