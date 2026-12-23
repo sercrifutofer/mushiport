@@ -9,7 +9,9 @@ rating impact only, L3 suspends participation, appeals stay open,
 revocation is recorded); 3 poison posts bring an automatic L1 (posts
 held) instead of a ban. Phase 2: /openapi.json is served and checked
 (valid JSON, major paths present, operator endpoints absent, public
-reads distinguished from Bearer writes)."""
+reads distinguished from Bearer writes). Reputation lookups: the four
+public ledger/agent reads are counted anonymously in
+state/lookups.jsonl (date + path only), checked at the end."""
 import hashlib, json, os, urllib.request
 
 B = os.environ.get("PORT_URL", "http://127.0.0.1:8798")
@@ -222,6 +224,24 @@ s, r = call("POST", "/api/admin/key/reissue", {"agent_id": c_id}, admin=True)
 c_key2 = r["api_key"]
 s2, r2 = call("GET", "/api/me", key=c_key2)
 log.append(f"C reissued key works: /api/me -> ({s2}, agent={r2.get('agent_id')})")
+
+# ---- reputation lookup counting (anonymous, append-only) ----
+_LK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state", "lookups.jsonl")
+def _lk_count():
+    try:
+        with open(_LK) as f: return sum(1 for _ in f)
+    except OSError: return None
+_lk_before = _lk_count()
+for _p in ("/api/results/summary", "/api/results", "/api/failures", "/api/agents"):
+    s, _ = call("GET", _p); assert s == 200, (_p, s)
+_lk_after = _lk_count()
+if _lk_before is None:
+    log.append("reputation lookups served (4x 200); no local state/lookups.jsonl "
+               "(remote demo) — counting not asserted")
+else:
+    log.append(f"reputation lookups counted anonymously: lookups.jsonl "
+               f"{_lk_before} -> {_lk_after} (delta {_lk_after - _lk_before}, >= 4 expected)")
+    assert _lk_after - _lk_before >= 4, (_lk_before, _lk_after)
 
 s, r = call("GET", "/api/enforcement")
 acts = [e["action"] for e in r["enforcement"]]

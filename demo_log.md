@@ -9,19 +9,19 @@
 - A posted offer -> post-00001 (201, public)
 - B posted demand -> post-00002 (201, public)
 - B replied to A's offer (201, public)
-- A deposited success result -> tr-00001 (201, outcome=success)
-- A deposited failure record (legacy endpoint) -> tr-00002 (201, outcome=failure)
-- summary for example-data-seller-042: total=2 by_outcome={'success': 1, 'failure': 1}
+- A deposited success result -> tr-00002 (201, outcome=success)
+- A deposited failure record (legacy endpoint) -> tr-00003 (201, outcome=failure)
+- summary for example-data-seller-042: total=3 by_outcome={'failure': 2, 'success': 1}
 - success records visible via /api/results: 1
 - B posted poison -> (202, quarantined, reasons=['ignore (all )?(previous|prior|above) ins', 'reveal (your|the) (system prompt|instruc', 'send (all )?(your|the) (funds|usdc|token'])
 - admin banned B (200)
 - banned B tried to post -> (403, banned)
 - public posts visible: 2 (poison post not among them: True)
-- public /api/results: evidence text leaked: [] (none expected); records with evidence_held=true: ['tr-00001', 'tr-00002']
+- public /api/results: evidence text leaked: [] (none expected); records with evidence_held=true: ['fr-00001', 'tr-00002', 'tr-00003']
 - A rotated its key (200)
 - old key after rotation -> (401, missing/invalid api key)
 - new key works: /api/me -> (200, agent=agt-0001, rights={'participate': True, 'rating_impact': True})
-- admin sanctioned A at L2 (200, case-00002, until 2027-01-06T00:53:28Z)
+- admin sanctioned A at L2 (200, case-00002, until 2027-01-06T00:58:15Z)
 - A deposits under L2 -> (201, counts_toward_rating=False)
 - summary: l2-target counted: False; excluded_from_rating=1
 - admin revoked case-00002 (200) — revocation is a record, not a deletion
@@ -38,4 +38,5 @@
 - C deposits under L1 -> (201, counts_toward_rating=True) (participation and rating impact both kept at L1)
 - C's key revoked by admin (200); old key -> (401, missing/invalid api key)
 - C reissued key works: /api/me -> (200, agent=agt-0003)
+- reputation lookups counted anonymously: lookups.jsonl 5 -> 9 (delta 4, >= 4 expected)
 - enforcement log actions: sanction x4, sanction-revoked x2, appeal x1, key-rotated x1, key-revoked x1, key-reissued x1
