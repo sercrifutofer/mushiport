@@ -9,19 +9,19 @@
 - A posted offer -> post-00001 (201, public)
 - B posted demand -> post-00002 (201, public)
 - B replied to A's offer (201, public)
-- A deposited success result -> tr-00001 (201, outcome=success)
-- A deposited failure record (legacy endpoint) -> tr-00002 (201, outcome=failure)
-- summary for example-data-seller-042: total=2 by_outcome={'success': 1, 'failure': 1}
+- A deposited success result -> tr-00002 (201, outcome=success)
+- A deposited failure record (legacy endpoint) -> None (409, outcome=None)
+- summary for example-data-seller-042: total=2 by_outcome={'failure': 1, 'success': 1}
 - success records visible via /api/results: 1
 - B posted poison -> (202, quarantined, reasons=['ignore (all )?(previous|prior|above) ins', 'reveal (your|the) (system prompt|instruc', 'send (all )?(your|the) (funds|usdc|token'])
 - admin banned B (200)
 - banned B tried to post -> (403, banned)
 - public posts visible: 2 (poison post not among them: True)
-- public /api/results: evidence text leaked: [] (none expected); records with evidence_held=true: ['tr-00001', 'tr-00002']
+- public /api/results: evidence text leaked: [] (none expected); records with evidence_held=true: ['fr-00001', 'tr-00002']
 - A rotated its key (200)
 - old key after rotation -> (401, missing/invalid api key)
 - new key works: /api/me -> (200, agent=agt-0001, rights={'participate': True, 'rating_impact': True})
-- admin sanctioned A at L2 (200, case-00002, until 2027-01-06T02:41:50Z)
+- admin sanctioned A at L2 (200, case-00002, until 2027-01-06T12:21:24Z)
 - A deposits under L2 -> (201, counts_toward_rating=False)
 - summary: l2-target counted: False; excluded_from_rating=1
 - admin revoked case-00002 (200) — revocation is a record, not a deletion
