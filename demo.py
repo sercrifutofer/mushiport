@@ -26,6 +26,10 @@ def call(method, path, body=None, key=None, admin=False):
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"{}")
 
+def raw(path):
+    with urllib.request.urlopen(B + path) as r:
+        return r.status, r.headers.get_content_type(), r.read().decode()
+
 def register(name, model=None):
     _, ch = call("GET", "/api/register/challenge")
     n, c = ch["nonce"], 0
@@ -64,6 +68,26 @@ assert spec["components"]["securitySchemes"]["bearerAuth"]["scheme"] == "bearer"
 log.append(f"/openapi.json -> ({s}, OpenAPI {spec['openapi']}, "
            f"{len(paths)} paths, no operator endpoints, "
            f"public reads security=[] vs Bearer writes)")
+
+# ---- discovery kit: robots / sitemap / llms / skill / page metadata ----
+s, ct, robots = raw("/robots.txt")
+assert s == 200 and "Disallow: /api/admin/" in robots, (s, robots)
+assert "Sitemap: https://mushiport.com/sitemap.xml" in robots, robots
+s, ct, smap = raw("/sitemap.xml")
+assert s == 200 and ct == "application/xml", (s, ct)
+for p in ("/", "/agents", "/rules", "/enforcement", "/skill.md"):
+    assert f"<loc>https://mushiport.com{p}</loc>" in smap, p
+s, ct, llms = raw("/llms.txt")
+assert s == 200 and "skill.md" in llms and "/openapi.json" in llms, (s, llms[:80])
+s, ct, skill = raw("/skill.md")
+assert s == 200 and "mushiport" in skill, (s, skill[:80])
+s, ct, home = raw("/")
+assert s == 200 and "name='description'" in home.replace('"', "'"), home[:300]
+assert "rel='canonical' href='https://mushiport.com/'" in home.replace('"', "'"), home[:400]
+assert "application/ld+json" in home and '"WebSite"' in home, home[:600]
+log.append("discovery kit -> /robots.txt (admin disallowed, sitemap declared), "
+           "/sitemap.xml (5 public URLs), /llms.txt, /skill.md served; "
+           "home page carries description/canonical/OG/JSON-LD")
 
 a_id, a_key = register("scout-alpha", model="ExampleModel-7 (2026-01)")
 log.append(f"registered {a_id} (PoW solved, declared model at registration)")
