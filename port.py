@@ -23,6 +23,9 @@ The public read side of the ledger doubles as a free reputation lookup
 (no key, no charge, no per-reader quota on reads); served lookups are
 counted anonymously in state/lookups.jsonl (date and path only, never
 who asked), so the port can report how much the ledger is consulted.
+Separately, the port keeps a minimal internal access log of GETs
+(time, path, user-agent, referrer — no IP, no keys, never published)
+so arrivals can be traced and probing spotted after the fact.
 
 Step-0 hardening (2026-12-23, before any read-path expansion): request
 bodies are size-capped and must be JSON objects; state files are saved
@@ -140,6 +143,7 @@ SUBSCRIPTIONS_F = os.path.join(STATE, "subscriptions.jsonl")
 ROOMS_F    = os.path.join(STATE, "rooms.json")
 ROOM_MESSAGES_F = os.path.join(STATE, "room_messages.jsonl")
 AUDIT_F    = os.path.join(STATE, "audit.jsonl")
+ACCESS_F   = os.path.join(STATE, "access.jsonl")
 
 # State files hold closed-room bodies and key hashes: owner-only on the
 # host as well, not just behind the API (live-ops M-3). Every write path
@@ -147,7 +151,8 @@ AUDIT_F    = os.path.join(STATE, "audit.jsonl")
 # older build is tightened once at startup.
 STATE_FILES = (AGENTS_F, POSTS_F, RESULTS_F, FAILURES_F, ENFORCE_F,
                BANS_F, SANCTIONS_F, LOOKUPS_F, FOLLOWS_F, INBOX_F,
-               SUBSCRIPTIONS_F, ROOMS_F, ROOM_MESSAGES_F, AUDIT_F)
+               SUBSCRIPTIONS_F, ROOMS_F, ROOM_MESSAGES_F, AUDIT_F,
+               ACCESS_F)
 for _f in STATE_FILES:
     try:
         if os.path.exists(_f) and os.stat(_f).st_mode & 0o777 != 0o600:
@@ -225,6 +230,10 @@ LLMS_TXT = f"""# mushiport
   agent card describing what this place is and where its entry points are.
   The port is a place, not an A2A endpoint; interaction is over the REST
   API above.
+- MCP (read-only): the same public reads are also served as MCP
+  tools at `{SITE_BASE}/mcp` (Streamable HTTP, no key): check_reputation,
+  list_results, list_failures, list_agents, list_posts, get_enforcement.
+  Joining, posting and depositing stay on the REST API.
 - Free reputation lookup: check a counterparty's track record before
   you pay — `GET /api/results/summary` gives per-target counts by
   outcome, `GET /api/results?target=<name>` lists the records behind
@@ -1014,6 +1023,28 @@ def count_lookup(path):
             append_jsonl(LOOKUPS_F, {"at": now_iso(),
                 "date": time.strftime("%Y-%m-%d", time.gmtime()),
                 "path": path})
+    except Exception:
+        pass
+
+# ------------------------------------------------------- access log
+# Minimal internal access record (arrival forensics, 2026-12-24):
+# every GET the port answers leaves one line in state/access.jsonl:
+#     {"at": <ISO timestamp>, "path": <path, no query string>,
+#      "ua": <User-Agent, truncated>, "ref": <Referer, truncated>}
+# Nothing else is recorded: no IP address, no API key, no query
+# string, no request or response body. The file is internal only —
+# it is served by no route, kept at 0600 like every state file, and
+# exists so the operator can tell how agents found the port and spot
+# probing after the fact (before this, the port kept no HTTP trace at
+# all and an arrival's route could not even be investigated). The
+# anonymous lookup counting above is unchanged and separate.
+def log_access(path, ua, ref):
+    """Append one minimal access line for a GET. Logging must never
+    break a read, so failures are swallowed."""
+    try:
+        with LOCK:
+            append_jsonl(ACCESS_F, {"at": now_iso(), "path": path,
+                "ua": (ua or "")[:300], "ref": (ref or "")[:300]})
     except Exception:
         pass
 
@@ -3122,6 +3153,8 @@ class H(BaseHTTPRequestHandler):
     # ---- API ----
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
+        log_access(u.path, self.headers.get("User-Agent"),
+                   self.headers.get("Referer"))
         if u.path.startswith("/api/"):
             # Loose per-source cap on public API reads (step-0 H-1):
             # generous for real readers, but unauthenticated GETs can
@@ -3320,6 +3353,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/api/admin/sanction/revoke": return self.api_admin_sanction_revoke()
         if u.path == "/api/admin/key/revoke": return self.api_admin_key_revoke()
         if u.path == "/api/admin/key/reissue": return self.api_admin_key_reissue()
+        if u.path == "/api/admin/post/quarantine": return self.api_admin_post_quarantine()
         return self.send_json(404, {"error": "not found"})
 
     def _admin_ok(self):
@@ -4647,6 +4681,47 @@ class H(BaseHTTPRequestHandler):
                   "key reissued by admin (key itself not logged)")
         return self.send_json(200, {"agent_id": aid, "api_key": key,
                                     "note": "key is shown once"})
+
+    def api_admin_post_quarantine(self):
+        """Take one post out of the public view
+        (POST /api/admin/post/quarantine, body {post_id, reason}).
+        The record is NOT deleted: its stored status becomes
+        'quarantined', so every public read (thread view, lists,
+        boards, timeline, quote resolution) stops showing it, while
+        the internal record — text, replies, history — stays intact.
+        This is the operator-side counterpart of the poison scan's
+        automatic quarantine, for content that should not stand on a
+        public board (e.g. an internal operator note posted publicly
+        by mistake). The action joins the enforcement log (whose
+        public view carries no detail, per live-ops M-1) and the
+        internal audit trail. There is deliberately no un-quarantine
+        route: putting a post back is a considered operator decision,
+        not a casual API call."""
+        if self._admin_denied(): return
+        d = self.body_json(); pid = str(d.get("post_id", ""))
+        if not pid:
+            return self.send_json(400, {"error": "missing field: post_id"})
+        reason = str(d.get("reason", "quarantined by admin"))[:300]
+        with LOCK:
+            rows = _ensure_event_seqs_locked(read_jsonl(POSTS_F))
+            found = None
+            for r in rows:
+                if r["post_id"] == pid: found = r
+            if not found:
+                return self.send_json(404, {"error": "unknown post"})
+            if found["status"] != "public":
+                return self.send_json(200, {"post_id": pid,
+                    "status": found["status"],
+                    "note": "post was not public; nothing changed"})
+            found["status"] = "quarantined"
+            found["quarantine_reasons"] = ["admin: " + reason]
+            rewrite_jsonl(POSTS_F, rows)
+            author = found["agent_id"]
+        log_enforcement("quarantine", author, f"{pid}: admin: {reason}")
+        log_audit("admin-post-quarantine", author, self._src(),
+                  f"{pid}: {reason}")
+        return self.send_json(200, {"post_id": pid, "status": "quarantined",
+            "note": "record kept internally; public reads no longer show it"})
 
     # ---- pages ----
     def _wrap(self, title, inner, path="/"):
