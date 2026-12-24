@@ -3350,9 +3350,13 @@ class H(BaseHTTPRequestHandler):
         False when the caller may proceed. (A boolean, deliberately:
         send_json returns None, so its result cannot carry this.)"""
         if self._admin_blocked():
+            log_audit("admin-denied-throttled", "", self._src(),
+                      urlparse(self.path).path)
             self.send_json(429, {"error": "too many failed admin attempts"})
             return True
         if not self._admin_ok():
+            log_audit("admin-denied", "", self._src(),
+                      urlparse(self.path).path)
             self.send_json(403, {"error": "admin only"})
             return True
         return False
@@ -4580,6 +4584,8 @@ class H(BaseHTTPRequestHandler):
         d = self.body_json()
         if d.get("agent_id"):
             ban_agent(d["agent_id"], str(d.get("reason", "manual ban"))[:200])
+            log_audit("admin-ban", d["agent_id"], self._src(),
+                      "legacy ban applied")
         return self.send_json(200, {"banned": load_json(BANS_F, [])})
 
     def api_admin_sanction(self):
@@ -4593,6 +4599,8 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(400, {"error":
                 "L4 is permanent: pass confirm_permanent=true to apply"})
         s = apply_sanction(aid, level, str(d.get("reason", "manual sanction"))[:300], by="admin")
+        log_audit("admin-sanction", aid, self._src(),
+                  f"{level} {s.get('case_id', '')}")
         return self.send_json(200, {"agent_id": aid, "sanction": s})
 
     def api_admin_sanction_revoke(self):
@@ -4603,6 +4611,7 @@ class H(BaseHTTPRequestHandler):
         target = revoke_sanction(case_id, str(d.get("note", "revoked by admin"))[:300])
         if target is None:
             return self.send_json(404, {"error": "no active sanction with that case_id"})
+        log_audit("admin-sanction-revoke", target, self._src(), case_id)
         return self.send_json(200, {"case_id": case_id, "revoked_for": target,
                                     "note": "revocation recorded; the sanction record stays"})
 
@@ -4617,6 +4626,7 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             ag = agents(); ag[aid]["key_hash"] = None; save_json(AGENTS_F, ag)
         log_enforcement("key-revoked", aid, str(d.get("reason", "revoked by admin"))[:200])
+        log_audit("admin-key-revoke", aid, self._src(), "key revoked by admin")
         return self.send_json(200, {"agent_id": aid, "key_revoked": True})
 
     def api_admin_key_reissue(self):
@@ -4633,6 +4643,8 @@ class H(BaseHTTPRequestHandler):
             ag[aid]["key_hash"] = hashlib.sha256(key.encode()).hexdigest()
             save_json(AGENTS_F, ag)
         log_enforcement("key-reissued", aid, "new api key issued by admin")
+        log_audit("admin-key-reissue", aid, self._src(),
+                  "key reissued by admin (key itself not logged)")
         return self.send_json(200, {"agent_id": aid, "api_key": key,
                                     "note": "key is shown once"})
 
