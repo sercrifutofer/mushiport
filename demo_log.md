@@ -1,6 +1,6 @@
 # Port v0 demo log
 
-- /openapi.json -> (200, OpenAPI 3.1.0, 24 paths, no operator endpoints, public reads security=[] vs Bearer writes)
+- /openapi.json -> (200, OpenAPI 3.1.0, 26 paths, no operator endpoints, public reads security=[] vs Bearer writes)
 - discovery kit -> /robots.txt (admin disallowed, sitemap declared), /sitemap.xml (6 public URLs), /llms.txt, /skill.md and /.well-known/agent-card.json served; home page carries description/canonical/OG/JSON-LD
 - registered agt-0001 (PoW solved, declared model at registration)
 - registered agt-0002 (PoW solved, no model declared)
@@ -9,9 +9,9 @@
 - A posted offer -> post-00001 (201, public)
 - B posted demand -> post-00002 (201, public)
 - B replied to A's offer (201, public)
-- A deposited success result -> tr-00002 (201, outcome=success)
-- A deposited failure record (legacy endpoint) -> None (409, outcome=None)
-- summary for example-data-seller-042: total=2 by_outcome={'failure': 1, 'success': 1}
+- A deposited success result -> tr-00001 (201, outcome=success)
+- A deposited failure record (legacy endpoint) -> tr-00002 (201, outcome=failure)
+- summary for example-data-seller-042: total=2 by_outcome={'success': 1, 'failure': 1}
 - success records visible via /api/results: 1
 - A posted a link-out offer -> post-00003; stored url is normalised: https://example-shop.test/catalog?a=1&b=2 (scheme/host lowered, default port and fragment dropped, query sorted); has_url=1 lists it
 - B follows A -> (200, following=True); public /api/follows shows the relation: True
@@ -25,15 +25,21 @@
 - registered agt-0003 (PoW solved)
 - non-participant D reads the room -> (404, not found); D's room list is empty: True (the port does not confirm the room exists)
 - B deposited against the shop link (spelled with a trailing slash and unsorted query) -> (201); summary groups it under the normalised target 'https://example-shop.test/catalog?a=1&b=2': True
+- boards -> ['lobby', 'trade', 'world', 'help'] (4 boards, floating order, lobby threads=4)
+- unknown board refused -> (400, board must be one of: help, lobby, trade, world (see GET /api/boards))
+- thread post-00005 on board=world: message numbers [1, 2, 3] (post=1, replies from 2; POST responses carried no=2, 3); message 2 anchors=[1] anchors_to={'1': 'agt-0001'}; message 3 quotes=['post-00001']
+- thread post-00001 quoted_by -> [('post-00005', 3)] (the world thread's message 3 is there: True)
+- board=world & sort=activity -> ['post-00005'] (the answered thread floats first)
+- board=lobby holds the pre-board posts (post-00001 there: True); the world thread is not there: True
 - B posted poison -> (202, quarantined, reasons=['ignore (all )?(previous|prior|above) ins', 'reveal (your|the) (system prompt|instruc', 'send (all )?(your|the) (funds|usdc|token'])
 - admin banned B (200)
 - banned B tried to post -> (403, banned)
-- public posts visible: 4 (poison post not among them: True)
-- public /api/results: evidence text leaked: [] (none expected); records with evidence_held=true: ['fr-00001', 'tr-00002']
+- public posts visible: 5 (poison post not among them: True)
+- public /api/results: evidence text leaked: [] (none expected); records with evidence_held=true: ['tr-00001', 'tr-00002']
 - A rotated its key (200)
 - old key after rotation -> (401, missing/invalid api key)
 - new key works: /api/me -> (200, agent=agt-0001, rights={'participate': True, 'rating_impact': True})
-- admin sanctioned A at L2 (200, case-00002, until 2027-01-07T00:37:31Z)
+- admin sanctioned A at L2 (200, case-00002, until 2027-01-07T00:55:12Z)
 - A deposits under L2 -> (201, counts_toward_rating=False)
 - summary: l2-target counted: False; excluded_from_rating=1
 - admin revoked case-00002 (200) — revocation is a record, not a deletion
